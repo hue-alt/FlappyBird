@@ -83,8 +83,26 @@ const bird = {
     angle: 0 // in radians
 };
 
+const earth_height = 112;
+const earth_ycoord = gameboard.height - earth_height;
+let earth_xcoord = 0;
+const horizontal_velocity = 100;
+const pipe_width = 52;
+const pipe_height = 320;
+const gap_height = 100;
+const min_pipe_height = 45;
+const min_gap_top = min_pipe_height;
+const max_gap_top = earth_ycoord - gap_height - min_pipe_height;
+const time_gap = 1.6; // pipes interval
+let pipe_array = [];
+let pipe_timer = 0;
+
+let score = 0;
+let isstopped = false;
+
 const gravity = 1200; // pixels per second squared
 const jumpvelocity = -350; // pixels per second
+
 
 function gameLoop(timestamp) {
     if (lasttime === 0) {
@@ -92,11 +110,19 @@ function gameLoop(timestamp) {
     }
     const diff = Math.min((timestamp - lasttime) / 1000, 0.05);
     lasttime = timestamp;
+    if (!isstopped) {
+        updateBirdsPosition(diff);
+        updateWorld(diff);
+        if (check_collision()) {
+            isstopped = true;
+            console.log("Collision detected!");
+        }else{
+            count_score();
+        }
 
-    updateBirdsPosition(diff);
+    }
     context.clearRect(0, 0, gameboard.width, gameboard.height);
     draw();
-
     requestAnimationFrame(gameLoop);
 }
 
@@ -113,8 +139,8 @@ function updateBirdsPosition(diff) {
             bird.verticalvelocity = 0;
         }
     }
-    if (bird.ycoord + bird.height >= gameboard.height) {
-        bird.ycoord = gameboard.height - bird.height;
+    if (bird.ycoord + bird.height >= earth_ycoord) {
+        bird.ycoord = earth_ycoord - bird.height;
         bird.verticalvelocity = 0;
     }
     animtime += diff;
@@ -129,21 +155,144 @@ function updateBirdsPosition(diff) {
     }
 }
 
+function updateWorld(diff){
+    earth_xcoord = (earth_xcoord + horizontal_velocity * diff) % 48; //grass movement
+
+    pipe_timer += diff;
+    if (pipe_timer >= time_gap) {
+        pipe_timer -= time_gap;
+        spawn_pipe();
+    }
+
+    pipe_array.forEach(pipe_info => {
+        pipe_info.xcoord -= horizontal_velocity * diff;
+    });
+
+    pipe_array = pipe_array.filter(pipe_info => pipe_info.xcoord + pipe_width >= 0);
+}
+
+function spawn_pipe(){
+    let gap_top_y = Math.floor(Math.random() * (max_gap_top - min_gap_top + 1)) + min_gap_top;
+    let pipe_info = {
+        xcoord: gameboard.width,
+        ycoord: gap_top_y,
+        passed: false
+    };
+    pipe_array.push(pipe_info);
+}
+
+function draw_pipes(){
+    pipe_array.forEach(pipe_info => {
+        context.save();
+        context.translate(pipe_info.xcoord, pipe_info.ycoord);
+        context.scale(1, -1);
+        context.drawImage(pictures["greenpipe"], 0, 0, pipe_width, pipe_height);
+        context.restore();
+        context.drawImage(pictures["greenpipe"], pipe_info.xcoord, pipe_info.ycoord + gap_height, pipe_width, pipe_height);
+    });
+}
+
+class Hitbox{
+    #xcoord;
+    #ycoord;
+    #width;
+    #height;
+
+    constructor(xcoord, ycoord, width, height){
+        this.#xcoord = xcoord;
+        this.#ycoord = ycoord;
+        this.#width = width;
+        this.#height = height;
+    }
+
+    get xcoord(){
+        return this.#xcoord;
+    }
+
+    get ycoord(){
+        return this.#ycoord;
+    }
+
+    get width(){
+        return this.#width;
+    }
+
+    get height(){
+        return this.#height;
+    }
+
+    collision(other_hitbox){
+        return !(this.#xcoord + this.#width < other_hitbox.xcoord ||
+                 this.#xcoord > other_hitbox.xcoord + other_hitbox.width ||
+                 this.#ycoord + this.#height < other_hitbox.ycoord ||
+                 this.#ycoord > other_hitbox.ycoord + other_hitbox.height);
+    }
+}
+
+function check_collision(){
+    if (bird.ycoord + bird.height >= earth_ycoord) {
+        return true;
+    }
+
+    let bird_hitbox = new Hitbox(bird.xcoord + 3, bird.ycoord + 3, bird.width - 6, bird.height - 6);
+    for (let i = 0; i < pipe_array.length; i++) {
+        let pipe_info = pipe_array[i];
+        let top_pipe_hitbox = new Hitbox(pipe_info.xcoord, 0, pipe_width, pipe_info.ycoord);
+        let bottom_pipe_hitbox = new Hitbox(pipe_info.xcoord, pipe_info.ycoord + gap_height, pipe_width, earth_ycoord - (pipe_info.ycoord + gap_height));
+        if (bird_hitbox.collision(top_pipe_hitbox) || bird_hitbox.collision(bottom_pipe_hitbox)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+
+function count_score(){
+    for(let i = 0 ; i < pipe_array.length ; i++){
+        let current_pipe = pipe_array[i];
+        if(!current_pipe.passed && bird.xcoord > current_pipe.xcoord + pipe_width){
+            score++;
+            current_pipe.passed = true;
+            console.log("Score: " + score);
+        }
+    }
+}
+
+function draw_score(){
+    let score_str = score.toString();
+    let total_width = 0;
+    for(let i = 0 ; i < score_str.length ; i++){
+        let digit = parseInt(score_str[i]);
+        total_width += numberImages[digit].width;
+    }
+    let xcoord = (gameboard.width - 12 - total_width);
+    for(let i = 0 ; i < score_str.length ; i++){
+        let digit = parseInt(score_str[i]);
+        context.drawImage(numberImages[digit], xcoord, 20);
+        xcoord += numberImages[digit].width;
+    }
+}
+
 function draw() {
     drawBackground();
+    draw_pipes();
+    context.drawImage(pictures["base"], -earth_xcoord, earth_ycoord, gameboard.width + 48, earth_height);
     context.save();
     context.translate(bird.xcoord + bird.width / 2, bird.ycoord + bird.height / 2);
     context.rotate(bird.angle);
     context.drawImage(framebirdarray[currentbird], -bird.width / 2, -bird.height / 2, bird.width, bird.height);
     context.restore();
+    draw_score();
 }
 
+
+
 function keyHandler(event){
-    if((event.code === "Space" || event.code === "ArrowUp")&&event.repeat === false){
+    if((event.code === "Space" || event.code === "ArrowUp") && event.repeat === false && !isstopped){
         event.preventDefault();
         bird.verticalvelocity = jumpvelocity;
     }
-
 }
 window.addEventListener("keydown", keyHandler);
 
