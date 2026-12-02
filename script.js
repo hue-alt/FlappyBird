@@ -1,15 +1,29 @@
 const startButton = document.getElementById("start-button");
 const gameboard = document.getElementById("gameboard");
 const context = gameboard.getContext("2d");
+
+const earth_height = 112;
+const earth_ycoord = gameboard.height - earth_height;
+const horizontal_velocity = 100;
+const pipe_width = 52;
+const pipe_height = 320;
+const gap_height = 100;
+const min_pipe_height = 45;
+const min_gap_top = min_pipe_height;
+const max_gap_top = earth_ycoord - gap_height - min_pipe_height;
+const time_gap = 1.6; // pipes interval
+const gravity = 1200; // pixels per second squared
+const jumpvelocity = -350; // pixels per second
+
 const pathPictures = {
     "background_day": "assets/Flappy Bird/background-day.png",
     "base": "assets/Flappy Bird/base.png",
     "greenpipe": "assets/Flappy Bird/pipe-green.png",
-    "downflap": "assets/Flappy Bird/yellowbird-downflap.png", //
+    "downflap": "assets/Flappy Bird/yellowbird-downflap.png",
     "midflap": "assets/Flappy Bird/yellowbird-midflap.png",
-    "upflap": "assets/Flappy Bird/yellowbird-upflap.png" ,
+    "upflap": "assets/Flappy Bird/yellowbird-upflap.png",
     "gameover": "assets/UI/gameover.png",
-    "message": "assets/UI/message.png" ,
+    "message": "assets/UI/message.png"
 };
 
 const pathNumbers = [
@@ -25,11 +39,6 @@ const pathNumbers = [
     "assets/UI/Numbers/9.png"
 ];
 
-function drawBackground(){
-    context.drawImage(pictures["background_day"], 0, 0, gameboard.width, gameboard.height);
-    //context.drawImage(pictures["midflap"], 60, 240, 35, 25);
-}
-
 let count = 0;
 const totalImages = pathNumbers.length + Object.keys(pathPictures).length;
 
@@ -41,9 +50,9 @@ function handleImageLoaded(path) {
     }
 }
 
-function receiveImagenumbers(imagePatharray){ //load images from the path
+function receiveImagenumbers(imagePatharray) { //load images from the path
     const images = [];
-    for(let i = 0; i < imagePatharray.length; i++){
+    for (let i = 0; i < imagePatharray.length; i++) {
         const current_image = new Image();
         current_image.onload = () => handleImageLoaded(imagePatharray[i]);
         current_image.src = imagePatharray[i];
@@ -52,9 +61,9 @@ function receiveImagenumbers(imagePatharray){ //load images from the path
     return images;
 }
 
-function receivePictures(imagePathdict){
+function receivePictures(imagePathdict) {
     const pictures = {};
-    for(const key in imagePathdict){
+    for (const key in imagePathdict) {
         const current_image = new Image();
         current_image.onload = () => handleImageLoaded(imagePathdict[key]);
         current_image.src = imagePathdict[key];
@@ -66,13 +75,42 @@ function receivePictures(imagePathdict){
 const numberImages = receiveImagenumbers(pathNumbers);
 const pictures = receivePictures(pathPictures);
 
-let lasttime = 0;
+class Hitbox {
+    #xcoord;
+    #ycoord;
+    #width;
+    #height;
 
-function startGame() {
-    lasttime = 0;
-    requestAnimationFrame(gameLoop);
+    constructor(xcoord, ycoord, width, height) {
+        this.#xcoord = xcoord;
+        this.#ycoord = ycoord;
+        this.#width = width;
+        this.#height = height;
+    }
+
+    get xcoord() {
+        return this.#xcoord;
+    }
+
+    get ycoord() {
+        return this.#ycoord;
+    }
+
+    get width() {
+        return this.#width;
+    }
+
+    get height() {
+        return this.#height;
+    }
+
+    collision(other_hitbox) {
+        return !(this.#xcoord + this.#width < other_hitbox.xcoord ||
+                 this.#xcoord > other_hitbox.xcoord + other_hitbox.width ||
+                 this.#ycoord + this.#height < other_hitbox.ycoord ||
+                 this.#ycoord > other_hitbox.ycoord + other_hitbox.height);
+    }
 }
-
 
 const bird = {
     xcoord: 60,
@@ -83,26 +121,20 @@ const bird = {
     angle: 0 // in radians
 };
 
-const earth_height = 112;
-const earth_ycoord = gameboard.height - earth_height;
+const framebirdarray = [pictures["upflap"], pictures["midflap"], pictures["downflap"], pictures["midflap"]];
+let currentbird = 0;
+let animtime = 0;
 let earth_xcoord = 0;
-const horizontal_velocity = 100;
-const pipe_width = 52;
-const pipe_height = 320;
-const gap_height = 100;
-const min_pipe_height = 45;
-const min_gap_top = min_pipe_height;
-const max_gap_top = earth_ycoord - gap_height - min_pipe_height;
-const time_gap = 1.6; // pipes interval
 let pipe_array = [];
 let pipe_timer = 0;
-
 let score = 0;
 let isstopped = false;
+let lasttime = 0;
 
-const gravity = 1200; // pixels per second squared
-const jumpvelocity = -350; // pixels per second
-
+function startGame() {
+    lasttime = 0;
+    requestAnimationFrame(gameLoop);
+}
 
 function gameLoop(timestamp) {
     if (lasttime === 0) {
@@ -116,19 +148,14 @@ function gameLoop(timestamp) {
         if (check_collision()) {
             isstopped = true;
             console.log("Collision detected!");
-        }else{
+        } else {
             count_score();
         }
-
     }
     context.clearRect(0, 0, gameboard.width, gameboard.height);
     draw();
     requestAnimationFrame(gameLoop);
 }
-
-const framebirdarray = [pictures["upflap"], pictures["midflap"], pictures["downflap"], pictures["midflap"]];
-let currentbird = 0;
-let animtime = 0;
 
 function updateBirdsPosition(diff) {
     bird.verticalvelocity += gravity * diff;
@@ -144,7 +171,7 @@ function updateBirdsPosition(diff) {
         bird.verticalvelocity = 0;
     }
     animtime += diff;
-    if(animtime >= 0.1){
+    if (animtime >= 0.1) {
         currentbird = (currentbird + 1) % framebirdarray.length;
         animtime = 0;
     }
@@ -155,7 +182,7 @@ function updateBirdsPosition(diff) {
     }
 }
 
-function updateWorld(diff){
+function updateWorld(diff) {
     earth_xcoord = (earth_xcoord + horizontal_velocity * diff) % 48; //grass movement
 
     pipe_timer += diff;
@@ -171,7 +198,7 @@ function updateWorld(diff){
     pipe_array = pipe_array.filter(pipe_info => pipe_info.xcoord + pipe_width >= 0);
 }
 
-function spawn_pipe(){
+function spawn_pipe() {
     let gap_top_y = Math.floor(Math.random() * (max_gap_top - min_gap_top + 1)) + min_gap_top;
     let pipe_info = {
         xcoord: gameboard.width,
@@ -181,55 +208,7 @@ function spawn_pipe(){
     pipe_array.push(pipe_info);
 }
 
-function draw_pipes(){
-    pipe_array.forEach(pipe_info => {
-        context.save();
-        context.translate(pipe_info.xcoord, pipe_info.ycoord);
-        context.scale(1, -1);
-        context.drawImage(pictures["greenpipe"], 0, 0, pipe_width, pipe_height);
-        context.restore();
-        context.drawImage(pictures["greenpipe"], pipe_info.xcoord, pipe_info.ycoord + gap_height, pipe_width, pipe_height);
-    });
-}
-
-class Hitbox{
-    #xcoord;
-    #ycoord;
-    #width;
-    #height;
-
-    constructor(xcoord, ycoord, width, height){
-        this.#xcoord = xcoord;
-        this.#ycoord = ycoord;
-        this.#width = width;
-        this.#height = height;
-    }
-
-    get xcoord(){
-        return this.#xcoord;
-    }
-
-    get ycoord(){
-        return this.#ycoord;
-    }
-
-    get width(){
-        return this.#width;
-    }
-
-    get height(){
-        return this.#height;
-    }
-
-    collision(other_hitbox){
-        return !(this.#xcoord + this.#width < other_hitbox.xcoord ||
-                 this.#xcoord > other_hitbox.xcoord + other_hitbox.width ||
-                 this.#ycoord + this.#height < other_hitbox.ycoord ||
-                 this.#ycoord > other_hitbox.ycoord + other_hitbox.height);
-    }
-}
-
-function check_collision(){
+function check_collision() {
     if (bird.ycoord + bird.height >= earth_ycoord) {
         return true;
     }
@@ -246,12 +225,10 @@ function check_collision(){
     return false;
 }
 
-
-
-function count_score(){
-    for(let i = 0 ; i < pipe_array.length ; i++){
+function count_score() {
+    for (let i = 0; i < pipe_array.length; i++) {
         let current_pipe = pipe_array[i];
-        if(!current_pipe.passed && bird.xcoord > current_pipe.xcoord + pipe_width){
+        if (!current_pipe.passed && bird.xcoord > current_pipe.xcoord + pipe_width) {
             score++;
             current_pipe.passed = true;
             console.log("Score: " + score);
@@ -259,15 +236,30 @@ function count_score(){
     }
 }
 
-function draw_score(){
+function drawBackground() {
+    context.drawImage(pictures["background_day"], 0, 0, gameboard.width, gameboard.height);
+}
+
+function draw_pipes() {
+    pipe_array.forEach(pipe_info => {
+        context.save();
+        context.translate(pipe_info.xcoord, pipe_info.ycoord);
+        context.scale(1, -1);
+        context.drawImage(pictures["greenpipe"], 0, 0, pipe_width, pipe_height);
+        context.restore();
+        context.drawImage(pictures["greenpipe"], pipe_info.xcoord, pipe_info.ycoord + gap_height, pipe_width, pipe_height);
+    });
+}
+
+function draw_score() {
     let score_str = score.toString();
     let total_width = 0;
-    for(let i = 0 ; i < score_str.length ; i++){
+    for (let i = 0; i < score_str.length; i++) {
         let digit = parseInt(score_str[i]);
         total_width += numberImages[digit].width;
     }
     let xcoord = (gameboard.width - 12 - total_width);
-    for(let i = 0 ; i < score_str.length ; i++){
+    for (let i = 0; i < score_str.length; i++) {
         let digit = parseInt(score_str[i]);
         context.drawImage(numberImages[digit], xcoord, 20);
         xcoord += numberImages[digit].width;
@@ -286,13 +278,10 @@ function draw() {
     draw_score();
 }
 
-
-
-function keyHandler(event){
-    if((event.code === "Space" || event.code === "ArrowUp") && event.repeat === false && !isstopped){
+function keyHandler(event) {
+    if ((event.code === "Space" || event.code === "ArrowUp") && event.repeat === false && !isstopped) {
         event.preventDefault();
         bird.verticalvelocity = jumpvelocity;
     }
 }
 window.addEventListener("keydown", keyHandler);
-
