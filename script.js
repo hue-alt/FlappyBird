@@ -39,6 +39,14 @@ const pathNumbers = [
     "assets/UI/Numbers/9.png"
 ];
 
+const pathSounds = {
+    "wing": "assets/Sound Efects/wing.wav",
+    "point": "assets/Sound Efects/point.wav",
+    "hit": "assets/Sound Efects/hit.wav",
+    "die": "assets/Sound Efects/die.wav",
+    "swoosh": "assets/Sound Efects/swoosh.wav"
+};
+
 let count = 0;
 const totalImages = pathNumbers.length + Object.keys(pathPictures).length;
 
@@ -72,8 +80,19 @@ function receivePictures(imagePathdict) {
     return pictures;
 }
 
+function receiveSounds(soundPathdict) {
+    const sounds = {};
+    for(const key in soundPathdict) {
+        const current_sound = new Audio();
+        current_sound.src = soundPathdict[key];
+        sounds[key] = current_sound;
+    }
+    return sounds;
+}
+
 const numberImages = receiveImagenumbers(pathNumbers);
 const pictures = receivePictures(pathPictures);
+const sounds = receiveSounds(pathSounds);
 
 class Hitbox {
     #xcoord;
@@ -121,6 +140,14 @@ const bird = {
     angle: 0 // in radians
 };
 
+const state = Object.freeze({
+    "START": "START",
+    "PLAYING": "PLAYING",
+    "FALLING": "FALLING",
+    "GAMEOVER": "GAMEOVER"
+});
+
+
 const framebirdarray = [pictures["upflap"], pictures["midflap"], pictures["downflap"], pictures["midflap"]];
 let currentbird = 0;
 let animtime = 0;
@@ -128,8 +155,13 @@ let earth_xcoord = 0;
 let pipe_array = [];
 let pipe_timer = 0;
 let score = 0;
-let isstopped = false;
+//let isstopped = false;
 let lasttime = 0;
+let gamestate = state.START;
+const background_music = new Audio("assets/Sound Efects/background melody.wav");
+background_music.loop = true;
+background_music.volume = 0.25;
+
 
 function startGame() {
     lasttime = 0;
@@ -142,15 +174,43 @@ function gameLoop(timestamp) {
     }
     const diff = Math.min((timestamp - lasttime) / 1000, 0.05);
     lasttime = timestamp;
-    if (!isstopped) {
-        updateBirdsPosition(diff);
-        updateWorld(diff);
-        if (check_collision()) {
-            isstopped = true;
-            console.log("Collision detected!");
-        } else {
-            count_score();
-        }
+    switch (gamestate) {
+        case state.START:
+            bird.ycoord = Math.sin((timestamp / 1000) * 5) * 6 + 240;
+            updateWings(diff);
+            earth_xcoord = (earth_xcoord + horizontal_velocity * diff) % 48; //grass movement
+            break;
+        case state.PLAYING:
+            updateWings(diff);
+            updateBirdsPosition(diff);
+            updateWorld(diff);
+            if (check_collision()) {
+                detachEventListeners();
+                if (bird.verticalvelocity < 0) {
+                    bird.verticalvelocity = 0;
+                }
+                gamestate = state.FALLING;
+                playSound("hit");
+                background_music.pause();
+            } else {
+                count_score();
+            }
+            break;
+        case state.FALLING:
+            if (bird.ycoord + bird.height < earth_ycoord) {
+                bird.verticalvelocity += gravity * diff;
+                bird.ycoord += bird.verticalvelocity * diff;
+                bird.angle = Math.min(Math.PI / 2, bird.angle + 6 * diff);
+            } else { // hitting the ground
+                bird.ycoord = earth_ycoord - bird.height;
+                bird.verticalvelocity = 0;
+                gamestate = state.GAMEOVER;
+                playSound("hit");
+                playSound("die");
+            }
+            break;
+        case state.GAMEOVER:
+            break;
     }
     context.clearRect(0, 0, gameboard.width, gameboard.height);
     draw();
@@ -169,11 +229,6 @@ function updateBirdsPosition(diff) {
     if (bird.ycoord + bird.height >= earth_ycoord) {
         bird.ycoord = earth_ycoord - bird.height;
         bird.verticalvelocity = 0;
-    }
-    animtime += diff;
-    if (animtime >= 0.1) {
-        currentbird = (currentbird + 1) % framebirdarray.length;
-        animtime = 0;
     }
     if (bird.verticalvelocity < 0) {
         bird.angle = -Math.PI / 6; // -30 degrees
@@ -230,6 +285,7 @@ function count_score() {
         let current_pipe = pipe_array[i];
         if (!current_pipe.passed && bird.xcoord > current_pipe.xcoord + pipe_width) {
             score++;
+            playSound("point");
             current_pipe.passed = true;
             console.log("Score: " + score);
         }
@@ -266,6 +322,21 @@ function draw_score() {
     }
 }
 
+function updateWings(diff){
+    animtime += diff;
+    if (animtime >= 0.1) {
+        currentbird = (currentbird + 1) % framebirdarray.length;
+        animtime = 0;
+    }
+}
+
+function playSound(soundName){
+    if (sounds[soundName]) {
+        sounds[soundName].currentTime = 0;
+        sounds[soundName].play();
+    }
+}
+
 function draw() {
     drawBackground();
     draw_pipes();
@@ -276,12 +347,41 @@ function draw() {
     context.drawImage(framebirdarray[currentbird], -bird.width / 2, -bird.height / 2, bird.width, bird.height);
     context.restore();
     draw_score();
-}
-
-function keyHandler(event) {
-    if ((event.code === "Space" || event.code === "ArrowUp") && event.repeat === false && !isstopped) {
-        event.preventDefault();
-        bird.verticalvelocity = jumpvelocity;
+    switch(gamestate) {
+        case state.START:
+            context.drawImage(pictures["message"], (gameboard.width - pictures["message"].width) / 2, (gameboard.height - pictures["message"].height) / 2);
+            break;
+        case state.GAMEOVER:
+            context.drawImage(pictures["gameover"], (gameboard.width - pictures["gameover"].width) / 2, (gameboard.height - pictures["gameover"].height) / 2);
+            break;
     }
 }
-window.addEventListener("keydown", keyHandler);
+
+
+
+function attachEventListeners() {
+    window.addEventListener("keydown", keyHandler);
+}
+
+function detachEventListeners() {
+    window.removeEventListener("keydown", keyHandler);
+}
+
+attachEventListeners();
+
+function keyHandler(event) {
+    if ((event.code === "Space" || event.code === "ArrowUp") && event.repeat === false) {
+        if (gamestate === state.START || gamestate === state.PLAYING) {
+            event.preventDefault();
+            if (gamestate === state.START) {
+                background_music.currentTime = 0;
+                background_music.play();
+                playSound("swoosh");
+                gamestate = state.PLAYING;
+            }
+            bird.verticalvelocity = jumpvelocity;
+            playSound("wing");
+        }
+    }
+}
+
