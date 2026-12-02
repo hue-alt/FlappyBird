@@ -14,6 +14,9 @@ const max_gap_top = earth_ycoord - gap_height - min_pipe_height;
 const time_gap = 1.6; // pipes interval
 const gravity = 1200; // pixels per second squared
 const jumpvelocity = -350; // pixels per second
+const background_music = new Audio("assets/Sound Efects/background melody.wav");
+const topkeys = "top5scores";
+const PREVIOUS_SCORE_KEY = "previousscore";
 
 const pathPictures = {
     "background_day": "assets/Flappy Bird/background-day.png",
@@ -158,9 +161,38 @@ let score = 0;
 //let isstopped = false;
 let lasttime = 0;
 let gamestate = state.START;
-const background_music = new Audio("assets/Sound Efects/background melody.wav");
+let lastRunSummary = null;
 background_music.loop = true;
 background_music.volume = 0.25;
+
+function updatetopscore() {
+    let scores = [];
+    const savedScores = localStorage.getItem(topkeys);
+    if (savedScores !== null) {
+        scores = JSON.parse(savedScores);
+    }
+
+    let previousScore = 0;
+    const savedPrevious = localStorage.getItem(PREVIOUS_SCORE_KEY);
+    if (savedPrevious !== null) {
+        previousScore = Number(savedPrevious);
+    }
+
+    scores.push(score);
+    scores.sort((a, b) => b - a);
+    const top5 = scores.slice(0, 5);
+
+    localStorage.setItem(topkeys, JSON.stringify(top5));
+    localStorage.setItem(PREVIOUS_SCORE_KEY, String(score));
+
+    return {
+        best: top5[0],
+        previous: previousScore,
+        current: score,
+        top5: top5
+    };
+}
+
 
 
 function startGame() {
@@ -204,6 +236,7 @@ function gameLoop(timestamp) {
             } else { // hitting the ground
                 bird.ycoord = earth_ycoord - bird.height;
                 bird.verticalvelocity = 0;
+                lastRunSummary = updatetopscore();
                 gamestate = state.GAMEOVER;
                 playSound("hit");
                 playSound("die");
@@ -215,6 +248,24 @@ function gameLoop(timestamp) {
     context.clearRect(0, 0, gameboard.width, gameboard.height);
     draw();
     requestAnimationFrame(gameLoop);
+}
+
+
+function resetGame(){
+    startButton.hidden = true;
+    bird.ycoord = 240;
+    bird.verticalvelocity = 0;
+    bird.angle = 0;
+    currentbird = 0;
+    animtime = 0;
+    earth_xcoord = 0;
+    pipe_array = [];
+    pipe_timer = 0;
+    score = 0;
+    lasttime = 0;
+    playSound("swoosh");
+    gamestate = state.START;
+    attachEventListeners();
 }
 
 function updateBirdsPosition(diff) {
@@ -337,6 +388,40 @@ function playSound(soundName){
     }
 }
 
+
+function drawSummary() {
+    const panel_width = 220;
+    const panel_height = 230;
+    const panel_xcoord = (gameboard.width - panel_width) / 2;
+    const panel_ycoord = 125;
+    const text_xcoord = panel_xcoord + 18;
+
+    context.save();
+    context.fillStyle = "beige";
+    context.fillRect(panel_xcoord, panel_ycoord, panel_width, panel_height);
+    context.strokeStyle = "black";
+    context.lineWidth = 3;
+    context.strokeRect(panel_xcoord, panel_ycoord, panel_width, panel_height);
+
+    context.fillStyle = "black";
+    context.font = "bold 16px sans-serif";
+    context.textAlign = "left";
+    context.fillText("Score: " + lastRunSummary.current, text_xcoord, panel_ycoord + 30);
+    context.fillText("Previous: " + lastRunSummary.previous, text_xcoord, panel_ycoord + 56);
+    context.fillText("Best: " + lastRunSummary.best, text_xcoord, panel_ycoord + 82);
+    context.fillText("Top 5 Scores:", text_xcoord, panel_ycoord + 108);
+
+    for (let i = 0; i < 5; i++) {
+        const row_ycoord = panel_ycoord + 132 + i * 22;
+        if (i < lastRunSummary.top5.length) {
+            context.fillText((i + 1) + ". " + lastRunSummary.top5[i], text_xcoord, row_ycoord);
+        } else {
+            context.fillText((i + 1) + ". -", text_xcoord, row_ycoord);
+        }
+    }
+    context.restore();
+}
+
 function draw() {
     drawBackground();
     draw_pipes();
@@ -352,7 +437,9 @@ function draw() {
             context.drawImage(pictures["message"], (gameboard.width - pictures["message"].width) / 2, (gameboard.height - pictures["message"].height) / 2);
             break;
         case state.GAMEOVER:
-            context.drawImage(pictures["gameover"], (gameboard.width - pictures["gameover"].width) / 2, (gameboard.height - pictures["gameover"].height) / 2);
+            startButton.hidden = false;
+            context.drawImage(pictures["gameover"], (gameboard.width - pictures["gameover"].width) / 2, 65);
+            drawSummary();
             break;
     }
 }
@@ -368,6 +455,7 @@ function detachEventListeners() {
 }
 
 attachEventListeners();
+startButton.addEventListener("click", resetGame);
 
 function keyHandler(event) {
     if ((event.code === "Space" || event.code === "ArrowUp") && event.repeat === false) {
